@@ -1,7 +1,11 @@
+import os
+import secrets
 import uuid
 from pathlib import Path
 
-from fastapi import FastAPI, File, HTTPException, UploadFile
+from dotenv import load_dotenv
+from fastapi import Depends, FastAPI, File, HTTPException, Security, UploadFile
+from fastapi.security import APIKeyHeader
 from pydantic import BaseModel, Field
 
 from app.ingest import chunk_text, extract_pages
@@ -9,6 +13,18 @@ from app.embeddings import embed_document, embed_query
 from app.store import save_doc, load_doc, delete_doc
 from app.search import top_k_chunks
 from app.answer import generate_answer
+
+load_dotenv()
+APP_API_KEY = os.getenv("APP_API_KEY")
+api_key_header = APIKeyHeader(name="X-API-Key", auto_error=False)
+
+
+def require_api_key(x_api_key: str | None = Security(api_key_header)):
+    if not APP_API_KEY:
+        raise HTTPException(status_code=500, detail="Server par APP_API_KEY set nahi hai.")
+    if not x_api_key or not secrets.compare_digest(x_api_key, APP_API_KEY):
+        raise HTTPException(status_code=401, detail="API key galat ya missing hai.")
+
 
 app = FastAPI(title="Document Q&A (RAG) API")
 
@@ -28,7 +44,7 @@ def health():
     return {"status": "ok"}
 
 
-@app.post("/upload")
+@app.post("/upload", dependencies=[Depends(require_api_key)])
 async def upload(file: UploadFile = File(...)):
     if not (file.filename or "").lower().endswith(".pdf"):
         raise HTTPException(status_code=400, detail="Sirf PDF file allowed hai.")
@@ -77,7 +93,7 @@ async def upload(file: UploadFile = File(...)):
     return {"doc_id": doc_id, "pages": len(pages), "chunks": len(chunks)}
 
 
-@app.post("/ask")
+@app.post("/ask", dependencies=[Depends(require_api_key)])
 def ask(req: AskRequest):
     doc = load_doc(req.doc_id)
     if doc is None:
@@ -109,7 +125,7 @@ def ask(req: AskRequest):
     }
 
 
-@app.delete("/documents/{doc_id}")
+@app.delete("/documents/{doc_id}", dependencies=[Depends(require_api_key)])
 def remove_document(doc_id: str):
     if not delete_doc(doc_id):
         raise HTTPException(status_code=404, detail="Document nahi mila.")

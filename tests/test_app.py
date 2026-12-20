@@ -11,7 +11,8 @@ from app.ingest import chunk_text
 def client(tmp_path, monkeypatch):
     # Tests ka data asli uploads folder mein nahi jaayega
     monkeypatch.setattr(store, "STORE_DIR", tmp_path)
-    return TestClient(main.app)
+    monkeypatch.setattr(main, "APP_API_KEY", "test-key")
+    return TestClient(main.app, headers={"X-API-Key": "test-key"})
 
 
 def fake_pdf():
@@ -82,6 +83,14 @@ def test_invalid_doc_id_is_not_found(client):
     assert r.status_code == 404
     r = client.delete("/documents/not-a-valid-id")
     assert r.status_code == 404
+
+
+def test_missing_api_key_is_rejected(tmp_path, monkeypatch):
+    monkeypatch.setattr(store, "STORE_DIR", tmp_path)
+    monkeypatch.setattr(main, "APP_API_KEY", "test-key")
+    c = TestClient(main.app)
+    r = c.post("/ask", json={"doc_id": "a" * 32, "question": "hello there"})
+    assert r.status_code == 401
 
 
 def test_cosine_basic():
