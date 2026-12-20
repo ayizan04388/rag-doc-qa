@@ -2,14 +2,24 @@ import uuid
 from pathlib import Path
 
 from fastapi import FastAPI, File, HTTPException, UploadFile
+from pydantic import BaseModel, Field
 
 from app.ingest import chunk_text, extract_pages
+from app.embeddings import embed_document, embed_query
+from app.store import save_doc, load_doc
+from app.search import top_k_chunks
+from app.answer import generate_answer
 
 app = FastAPI(title="Document Q&A (RAG) API")
 
 UPLOAD_DIR = Path("uploads")
 UPLOAD_DIR.mkdir(exist_ok=True)
 MAX_BYTES = 5 * 1024 * 1024  # 5 MB
+
+
+class AskRequest(BaseModel):
+    doc_id: str
+    question: str = Field(min_length=3, max_length=500)
 
 
 @app.get("/health")
@@ -28,7 +38,6 @@ async def upload(file: UploadFile = File(...)):
     if not data.startswith(b"%PDF-"):
         raise HTTPException(status_code=400, detail="Ye asli PDF nahi lag rahi.")
 
-    # File ka naam user ka nahi, humara random naam hoga
     doc_id = uuid.uuid4().hex
     path = UPLOAD_DIR / f"{doc_id}.pdf"
     path.write_bytes(data)
@@ -36,11 +45,59 @@ async def upload(file: UploadFile = File(...)):
     try:
         pages = extract_pages(str(path))
     except ValueError as e:
-        path.unlink(missing_ok=True)
         raise HTTPException(status_code=400, detail=str(e))
     except Exception:
-        path.unlink(missing_ok=True)
         raise HTTPException(status_code=400, detail="PDF padhi nahi ja saki.")
+    finally:
+        # Original PDF hamesha delete hogi, sirf text aur vectors rakhenge
+        path.unlink(missing_ok=True)
 
-    chunks = [c for page in pages for c in chunk_text(page)]
+    chunks = []
+    for page_no, page_text in enumerate(pages, start=1):
+        for c in chunk_text(page_text):
+            if c.strip():
+                chunks.append({"text": c, "page": page_no})
+
+    if not chunks:
+        raise HTTPException(
+            status_code=400,
+            detail="PDF mein padhne layak text nahi mila (shayad scanned PDF hai).",
+        )
+
+    try:
+        vectors = embed_document([c["text"] for c in chunks])
+    except Exception:
+        raise HTTPException(
+            status_code=502,
+            detail="Embedding banane mein error aaya. Thodi der baad try kariye.",
+        )
+
+    save_doc(doc_id, chunks, vectors)
     return {"doc_id": doc_id, "pages": len(pages), "chunks": len(chunks)}
+
+
+@app.post("/ask")
+def ask(req: AskRequest):
+    doc = load_doc(req.doc_id)
+    if doc is None:
+        raise HTTPException(status_code=404, detail="Document nahi mila.")
+
+    try:
+        qvec = embed_query(req.question)
+    except Exception:
+        raise HTTPException(status_code=502, detail="Sawal process nahi ho paya. Thodi der baad try kariye.")
+
+    top = top_k_chunks(qvec, doc["chunks"], doc["vectors"], k=3)
+
+    try:
+        answer = generate_answer(req.question, top)
+    except Exception:
+        raise HTTPException(status_code=502, detail="Answer banane mein error aaya.")
+
+    return {
+        "answer": answer,
+        "sources": [
+            {"page": s["page"], "score": s["score"], "preview": s["text"][:200]}
+            for s in top
+        ],
+    }
