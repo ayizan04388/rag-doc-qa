@@ -6,7 +6,7 @@ from pydantic import BaseModel, Field
 
 from app.ingest import chunk_text, extract_pages
 from app.embeddings import embed_document, embed_query
-from app.store import save_doc, load_doc
+from app.store import save_doc, load_doc, delete_doc
 from app.search import top_k_chunks
 from app.answer import generate_answer
 
@@ -15,6 +15,7 @@ app = FastAPI(title="Document Q&A (RAG) API")
 UPLOAD_DIR = Path("uploads")
 UPLOAD_DIR.mkdir(exist_ok=True)
 MAX_BYTES = 5 * 1024 * 1024  # 5 MB
+MIN_SCORE = 0.6  # isse kam score wale chunks ko relevant nahi maanenge
 
 
 class AskRequest(BaseModel):
@@ -88,6 +89,11 @@ def ask(req: AskRequest):
         raise HTTPException(status_code=502, detail="Sawal process nahi ho paya. Thodi der baad try kariye.")
 
     top = top_k_chunks(qvec, doc["chunks"], doc["vectors"], k=3)
+    top = [s for s in top if s["score"] >= MIN_SCORE]
+
+    # Koi relevant chunk nahi mila, to Gemini ko call hi nahi karenge (paisa bhi bachega)
+    if not top:
+        return {"answer": "Ye document mein nahi mila.", "sources": []}
 
     try:
         answer = generate_answer(req.question, top)
@@ -101,3 +107,10 @@ def ask(req: AskRequest):
             for s in top
         ],
     }
+
+
+@app.delete("/documents/{doc_id}")
+def remove_document(doc_id: str):
+    if not delete_doc(doc_id):
+        raise HTTPException(status_code=404, detail="Document nahi mila.")
+    return {"deleted": True}
