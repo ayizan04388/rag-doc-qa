@@ -1,6 +1,8 @@
 import os
 import secrets
+import time
 import uuid
+from collections import defaultdict, deque
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -16,7 +18,22 @@ from app.answer import generate_answer
 
 load_dotenv()
 APP_API_KEY = os.getenv("APP_API_KEY")
+ENABLE_DOCS = os.getenv("ENABLE_DOCS") == "1"  # production mein docs band rahenge
 api_key_header = APIKeyHeader(name="X-API-Key", auto_error=False)
+
+RATE_LIMIT = 30  # ek key se ek minute mein itni requests
+RATE_WINDOW = 60  # seconds
+_hits = defaultdict(deque)
+
+
+def check_rate_limit(key: str):
+    now = time.time()
+    q = _hits[key]
+    while q and now - q[0] > RATE_WINDOW:
+        q.popleft()
+    if len(q) >= RATE_LIMIT:
+        raise HTTPException(status_code=429, detail="Bahut zyada requests. Thodi der baad try kariye.")
+    q.append(now)
 
 
 def require_api_key(x_api_key: str | None = Security(api_key_header)):
@@ -24,9 +41,15 @@ def require_api_key(x_api_key: str | None = Security(api_key_header)):
         raise HTTPException(status_code=500, detail="Server par APP_API_KEY set nahi hai.")
     if not x_api_key or not secrets.compare_digest(x_api_key, APP_API_KEY):
         raise HTTPException(status_code=401, detail="API key galat ya missing hai.")
+    check_rate_limit(x_api_key)
 
 
-app = FastAPI(title="Document Q&A (RAG) API")
+app = FastAPI(
+    title="Document Q&A (RAG) API",
+    docs_url="/docs" if ENABLE_DOCS else None,
+    openapi_url="/openapi.json" if ENABLE_DOCS else None,
+    redoc_url=None,
+)
 
 UPLOAD_DIR = Path("uploads")
 UPLOAD_DIR.mkdir(exist_ok=True)
