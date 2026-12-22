@@ -82,20 +82,20 @@
   <section>
     <span class="tag"><span class="dot"></span> Live API • Project 1</span>
     <h1>
-      <span class="w" style="animation-delay:.25s">PDF</span>
-      <span class="w" style="animation-delay:.4s">se</span>
-      <span class="w acc" style="animation-delay:.55s">sawal,</span>
-      <span class="w" style="animation-delay:.7s">source</span>
-      <span class="w acc2" style="animation-delay:.85s">page</span>
-      <span class="w" style="animation-delay:1s">ke</span>
-      <span class="w warn" style="animation-delay:1.15s">saath.</span>
+      <span class="w" style="animation-delay:.25s">Ask</span>
+      <span class="w" style="animation-delay:.4s">questions</span>
+      <span class="w acc" style="animation-delay:.55s">from</span>
+      <span class="w" style="animation-delay:.7s">your</span>
+      <span class="w acc2" style="animation-delay:.85s">PDFs,</span>
+      <span class="w" style="animation-delay:1s">with</span>
+      <span class="w warn" style="animation-delay:1.15s">sources.</span>
     </h1>
-    <p class="sub">Document upload karein, phir us par sawal poochhein. Jawab wahi aata hai jo document mein likha hai, aur na mile to seedha "nahi mila" bolta hai.</p>
+    <p class="sub">Upload a document, then ask questions about it. Answers come only from the document. If nothing matches, the API says it could not find the answer.</p>
 
     <ol class="steps">
-      <li><span class="n">1</span><span>PDF upload karein, <code>/upload</code> ek <code>doc_id</code> deta hai</span></li>
-      <li><span class="n">2</span><span>Us <code>doc_id</code> par sawal poochhein, <code>/ask</code></span></li>
-      <li><span class="n">3</span><span>Har jawab ke saath page number, taaki aap check kar sakein</span></li>
+      <li><span class="n">1</span><span>Upload a PDF with <code>/upload</code>. It returns a <code>doc_id</code>.</span></li>
+      <li><span class="n">2</span><span>Ask a question about that <code>doc_id</code> with <code>/ask</code>.</span></li>
+      <li><span class="n">3</span><span>Every answer includes the page number, so you can verify it.</span></li>
     </ol>
 
     <div class="links">
@@ -115,21 +115,21 @@
     </div>
 
     <div class="pane on" id="pane-up">
-      <div class="drop" id="drop">Tap karke PDF chuniye<br><small>(demo: sample.pdf)</small></div>
+      <div class="drop" id="drop">Tap to choose a PDF<br><small>(demo: sample.pdf)</small></div>
       <div class="bar"><i id="bar"></i></div>
       <div class="chip" id="chip">Ready. doc_id: <code>3f9c…e1a0</code></div>
     </div>
 
     <div class="pane" id="pane-ask">
       <div class="qbox">
-        <input id="q" value="Is document mein kya likha hai?" aria-label="Question">
+        <input id="q" value="What does this document say?" aria-label="Question">
         <button id="send">Ask</button>
       </div>
       <div class="answer" id="answer"><span class="cursor"></span></div>
       <span class="src" id="src">Source: page 2</span>
     </div>
 
-    <div class="reaction" id="reaction">Answer mil gaya ✓</div>
+    <div class="reaction" id="reaction">Answer found ✓</div>
   </section>
 </div>
 
@@ -162,7 +162,7 @@
   });
 
   // Fake answer typing (demo only)
-  const answerText = "Is document mein Demo Studio company ke baare mein likha hai. Ye 2024 mein Moradabad mein founded hai.";
+  const answerText = "This document describes Demo Studio, a company founded in 2024 in Moradabad.";
   const ans = document.getElementById("answer");
   const src = document.getElementById("src");
   const reaction = document.getElementById("reaction");
