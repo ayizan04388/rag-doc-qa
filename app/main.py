@@ -8,6 +8,7 @@ from pathlib import Path
 from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, File, HTTPException, Security, UploadFile
 from fastapi.security import APIKeyHeader
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 from app.ingest import chunk_text, extract_pages
@@ -61,7 +62,9 @@ class AskRequest(BaseModel):
     doc_id: str
     question: str = Field(min_length=3, max_length=500)
 
-
+@app.get("/", include_in_schema=False)
+def home():
+    return FileResponse(Path(__file__).parent / "landing.html")
 @app.get("/health")
 def health():
     return {"status": "ok"}
